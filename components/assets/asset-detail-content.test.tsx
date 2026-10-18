@@ -151,4 +151,18 @@ describe('AssetDetailContent', () => {
     expect(await screen.findByRole('button', { name: 'Unpublish' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
   });
+
+  it('lets the owner listen to the sound before publishing', async () => {
+    vi.mocked(assetsApi.fetchAsset).mockResolvedValue(makeAsset());
+    renderPage();
+    const audio = await screen.findByLabelText('Play Rain');
+    expect(audio).toHaveAttribute('src', 'https://cdn.test/slimshot/audio/a1.mp3');
+  });
+
+  it('shows no player when the sound has no stored file', async () => {
+    vi.mocked(assetsApi.fetchAsset).mockResolvedValue(makeAsset({ originalUrl: null }));
+    renderPage();
+    await screen.findByRole('heading', { name: 'Rain' });
+    expect(screen.queryByLabelText('Play Rain')).toBeNull();
+  });
 });

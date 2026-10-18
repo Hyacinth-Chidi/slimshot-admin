@@ -11,6 +11,7 @@ import { AssetDetailSkeleton } from './asset-detail-skeleton';
 import { AssetEditForm } from './asset-edit-form';
 import { CoverPanel } from './cover-panel';
 import { formatBytes, formatDuration } from './format';
+import { SoundPlayer } from './sound-player';
 import { useAssetActions } from './use-asset-actions';
 
 const PUBLISHABLE = new Set(['ready', 'archived']);
@@ -68,6 +69,7 @@ export function AssetDetailContent({ id }: { id: string }) {
             <span>{formatBytes(asset.byteSize)}</span>
             {asset.format && <span>{asset.format.toUpperCase()}</span>}
           </p>
+          {asset.originalUrl && <SoundPlayer src={asset.originalUrl} title={asset.title} />}
           <div className="flex gap-2">
             {asset.status && PUBLISHABLE.has(asset.status) && (
               <Button className="h-11 md:h-8" size="sm" disabled={pending} onClick={() => runAction('publish', asset.id)}>
