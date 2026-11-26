@@ -3,11 +3,27 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
+import * as providersApi from '@/lib/api/providers';
+import type { ProviderKind, ProviderStatus } from '@/lib/api/providers';
 import * as voicesApi from '@/lib/api/voices';
 import type { Voice } from '@/lib/api/voices';
 import { togglePlayback } from '@/lib/audio/row-player';
 import { toast } from '@/lib/use-toast';
 import { VoicesPage } from './voices-page';
+
+vi.mock('@/lib/api/providers', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api/providers')>('@/lib/api/providers');
+  return { ...actual, fetchProviders: vi.fn() };
+});
+
+/** A text-to-speech provider as the server lists it, on or off. */
+const voiceProvider = (provider: ProviderKind, active: boolean): ProviderStatus => ({
+  provider,
+  capability: 'text_to_speech',
+  configured: true,
+  active,
+  updatedAt: null,
+});
 
 vi.mock('@/lib/api/voices', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api/voices')>('@/lib/api/voices');
@@ -52,8 +68,12 @@ const REX = voice({
   sampleStorageKey: null,
   sampleUrl: null,
 });
+const RACHEL = voice({ id: 'v3', provider: 'elevenlabs', providerVoiceId: 'a1', label: 'Rachel', sortOrder: 2 });
 
 beforeEach(() => {
+  vi.mocked(providersApi.fetchProviders)
+    .mockReset()
+    .mockResolvedValue([voiceProvider('xai', true), voiceProvider('elevenlabs', true)]);
   vi.mocked(voicesApi.fetchVoices).mockReset().mockResolvedValue([EVE, REX]);
   vi.mocked(voicesApi.syncVoices).mockReset();
   vi.mocked(voicesApi.updateVoice).mockReset();
@@ -203,19 +223,31 @@ describe('VoicesPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Sync from xAI' }));
 
+    expect(voicesApi.syncVoices).toHaveBeenCalledWith('xai');
     expect(await names()).toEqual(['Eve', 'Rex', 'Ara']);
     expect(toast).toHaveBeenCalledWith('1 new voice, switched off');
   });
 
+  it('Sync from ElevenLabs sends its provider', async () => {
+    vi.mocked(voicesApi.syncVoices).mockResolvedValue([EVE, REX, RACHEL]);
+    renderPage();
+    await names();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sync from ElevenLabs' }));
+
+    expect(voicesApi.syncVoices).toHaveBeenCalledWith('elevenlabs');
+    expect(await names()).toEqual(['Eve', 'Rex', 'Rachel']);
+  });
+
   it('without a text-to-speech key, Sync says to add one on Providers', async () => {
-    const message = 'Add an xAI key under Text to speech on the Providers page, and switch it on.';
+    const message = 'Add an ElevenLabs key under Text to speech on the AI providers page.';
     vi.mocked(voicesApi.syncVoices).mockRejectedValue(
       new ApiError({ code: 'TTS_UNAVAILABLE', message, traceId: 't' }, 503),
     );
     renderPage();
     await names();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sync from xAI' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sync from ElevenLabs' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(message);
@@ -225,6 +257,93 @@ describe('VoicesPage', () => {
   it('says how to start when there are no voices', async () => {
     vi.mocked(voicesApi.fetchVoices).mockResolvedValue([]);
     renderPage();
-    expect(await screen.findByText(/No voices yet/)).toBeInTheDocument();
+    expect(
+      await screen.findByText('No voices yet. Sync from a provider to add its voices, switched off.'),
+    ).toBeInTheDocument();
+  });
+
+  it('each voice names its provider', async () => {
+    vi.mocked(voicesApi.fetchVoices).mockResolvedValue([EVE, RACHEL]);
+    renderPage();
+    await names();
+
+    expect(within(row('v1')).getByText('xAI')).toBeInTheDocument();
+    expect(within(row('v3')).getByText('ElevenLabs')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The app lists the voices switched on, in this order, from every provider that's on. A voice needs a sample before it goes on.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('a voice whose provider is off says so', async () => {
+    vi.mocked(voicesApi.fetchVoices).mockResolvedValue([EVE, RACHEL]);
+    vi.mocked(providersApi.fetchProviders).mockResolvedValue([
+      voiceProvider('xai', true),
+      voiceProvider('elevenlabs', false),
+    ]);
+    renderPage();
+    await names();
+
+    expect(await within(row('v3')).findByText('ElevenLabs is off')).toBeInTheDocument();
+    expect(within(row('v1')).queryByText(/is off/)).toBeNull();
+  });
+
+  it('Shuffle asks first, then saves every voice in a new order', async () => {
+    vi.mocked(voicesApi.fetchVoices).mockResolvedValue([EVE, REX, RACHEL]);
+    const byId: Record<string, Voice> = { v1: EVE, v2: REX, v3: RACHEL };
+    vi.mocked(voicesApi.reorderVoices).mockImplementation(async (ids) => ids.map((id) => byId[id]));
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      renderPage();
+      await names();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Shuffle' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('Shuffle the voices?');
+      expect(dialog).toHaveTextContent('The app will show the new order.');
+      expect(voicesApi.reorderVoices).not.toHaveBeenCalled();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Shuffle' }));
+
+      await waitFor(() => expect(voicesApi.reorderVoices).toHaveBeenCalledTimes(1));
+      const sent = vi.mocked(voicesApi.reorderVoices).mock.calls[0][0];
+      expect([...sent].sort()).toEqual(['v1', 'v2', 'v3']);
+      expect(sent).not.toEqual(['v1', 'v2', 'v3']);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it('Cancel shuffles nothing', async () => {
+    renderPage();
+    await names();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Shuffle' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(voicesApi.reorderVoices).not.toHaveBeenCalled();
+  });
+
+  it('Shuffle needs two voices', async () => {
+    vi.mocked(voicesApi.fetchVoices).mockResolvedValue([EVE]);
+    renderPage();
+    await names();
+    expect(screen.getByRole('button', { name: 'Shuffle' })).toBeDisabled();
+  });
+
+  it('a failed shuffle puts the order back', async () => {
+    vi.mocked(voicesApi.fetchVoices).mockResolvedValue([EVE, REX, RACHEL]);
+    vi.mocked(voicesApi.reorderVoices).mockRejectedValue(new Error('Server down'));
+    renderPage();
+    await names();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Shuffle' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Shuffle' }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Server down', 'error'));
+    expect(await names()).toEqual(['Eve', 'Rex', 'Rachel']);
   });
 });

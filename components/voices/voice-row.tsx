@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { ApiError } from '@/lib/api/client';
 import { validationSummary } from '@/lib/api/field-errors';
+import { PROVIDER_LABELS } from '@/lib/api/providers';
 import { makeVoiceSample, updateVoice, voicesQueryKey, type Voice, type VoiceChange } from '@/lib/api/voices';
 import { stopPlayback, togglePlayback } from '@/lib/audio/row-player';
 import { toast } from '@/lib/use-toast';
@@ -33,15 +34,17 @@ export interface RowDrag {
 }
 
 /**
- * One voice: its name (saved when the field is left), its sample (play, or
- * make one — the owner's provider spend), whether the app offers it, and its
- * place. A voice without a sample cannot be switched on; one that is on can
- * always be switched off.
+ * One voice: its name (saved when the field is left), its provider, its
+ * sample (play, or make one — the owner's provider spend), whether the app
+ * offers it, and its place. A voice without a sample cannot be switched on;
+ * one that is on can always be switched off. While its provider is off the
+ * app lists none of its voices, and the row says so beside the switch.
  */
 export function VoiceRow({
   voice,
   index,
   count,
+  providerOn,
   reordering,
   onMove,
   drag,
@@ -49,6 +52,7 @@ export function VoiceRow({
   voice: Voice;
   index: number;
   count: number;
+  providerOn: boolean;
   reordering: boolean;
   onMove: (by: -1 | 1) => void;
   drag: RowDrag;
@@ -121,7 +125,12 @@ export function VoiceRow({
           }}
           className="h-11 md:h-9"
         />
-        <p className="mt-1 truncate text-xs text-subtle">{voice.providerVoiceId}</p>
+        <div className="mt-1 flex min-w-0 items-center gap-2">
+          <span className="shrink-0 rounded-full border border-border bg-elevated px-2 py-0.5 text-xs font-medium text-text">
+            {PROVIDER_LABELS[voice.provider]}
+          </span>
+          <p className="truncate text-xs text-subtle">{voice.providerVoiceId}</p>
+        </div>
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
@@ -141,6 +150,9 @@ export function VoiceRow({
         </Button>
       </div>
 
+      {providerOn ? null : (
+        <span className="shrink-0 text-xs text-warning">{`${PROVIDER_LABELS[voice.provider]} is off`}</span>
+      )}
       <Switch
         aria-label={`Offer ${voice.label} in the app`}
         checked={voice.enabled}

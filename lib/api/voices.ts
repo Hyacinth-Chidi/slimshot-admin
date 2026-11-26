@@ -35,9 +35,14 @@ export function fetchVoices(): Promise<Voice[]> {
   return withRefresh(() => apiFetch<Voice[]>('/voices'));
 }
 
-/** Adds the provider's voices not yet known, switched off; answers the whole list. */
-export function syncVoices(): Promise<Voice[]> {
-  return withRefresh(() => apiFetch<Voice[]>('/voices/sync', { method: 'POST' }));
+/**
+ * Adds [provider]'s voices not yet known, switched off; answers the whole list.
+ * Needs only the provider's key, not its being on.
+ */
+export function syncVoices(provider: ProviderKind): Promise<Voice[]> {
+  return withRefresh(() =>
+    apiFetch<Voice[]>('/voices/sync', { method: 'POST', body: JSON.stringify({ provider }) }),
+  );
 }
 
 /** Only what changed is sent. Switching on a voice without a sample is refused (409). */

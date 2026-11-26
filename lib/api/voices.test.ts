@@ -20,10 +20,13 @@ describe('voices API', () => {
     expect(voicesQueryKey).toEqual(['voices']);
   });
 
-  it('syncs from the provider with POST', async () => {
+  it('syncs from a provider with POST, naming it', async () => {
     vi.mocked(client.apiFetch).mockResolvedValue([]);
-    await syncVoices();
-    expect(client.apiFetch).toHaveBeenCalledWith('/voices/sync', { method: 'POST' });
+    await syncVoices('elevenlabs');
+    expect(client.apiFetch).toHaveBeenCalledWith('/voices/sync', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'elevenlabs' }),
+    });
   });
 
   it('renames or switches a voice with PATCH, sending only what changed', async () => {
