@@ -21,8 +21,8 @@ const CAPABILITIES: Record<ProviderCapability, { switchLabel: string; heading: s
     heading: 'Text to speech',
     explain: (
       <>
-        Voices made from the texts on the timeline, used by the app&apos;s Text to speech tool. Only one provider can
-        be active; the voices it offers are on the{' '}
+        Voices made from the texts on the timeline, used by the app&apos;s Text to speech tool. More than one provider
+        can be on; each voice speaks through its own. The voices are on the{' '}
         <Link href="/voices" className="text-text underline-offset-2 hover:underline">
           Voices page
         </Link>

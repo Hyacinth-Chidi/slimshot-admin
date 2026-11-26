@@ -74,11 +74,17 @@ export function ProviderCard({ status }: { status: ProviderStatus }) {
     onError: (error) => toast(messageOf(error), 'error'),
   });
 
+  // Text to speech may have several providers on (each voice speaks through
+  // its own), so turning one on is not making it *the* active provider.
+  const manyOn = capability === 'text_to_speech';
   const toggle = useMutation({
     mutationFn: () =>
       status.active ? deactivateProvider(provider, capability) : activateProvider(provider, capability),
     onSuccess: () => {
-      toast(status.active ? `${label} turned off.` : `${label} is now the active provider.`, 'success');
+      toast(
+        status.active ? `${label} turned off.` : manyOn ? `${label} is on.` : `${label} is now the active provider.`,
+        'success',
+      );
       return refresh();
     },
     onError: (error) => toast(messageOf(error), 'error'),
@@ -127,7 +133,7 @@ export function ProviderCard({ status }: { status: ProviderStatus }) {
           {testKey.isPending ? 'Testing…' : 'Test key'}
         </Button>
         <Button size="sm" onClick={() => toggle.mutate()} disabled={!status.configured || toggle.isPending}>
-          {status.active ? 'Turn off' : 'Make active'}
+          {status.active ? 'Turn off' : manyOn ? 'Turn on' : 'Make active'}
         </Button>
         {status.configured ? (
           <Button size="sm" variant="danger" onClick={() => setRemoveOpen(true)}>

@@ -98,6 +98,36 @@ describe('ProvidersTab for text to speech', () => {
     expect(screen.getByText('No provider is active, so Text to speech is off in the app.')).toBeInTheDocument();
   });
 
+  it('text to speech shows both providers on', async () => {
+    vi.mocked(providersApi.fetchProviders).mockImplementation(async (capability) =>
+      capability === 'text_to_speech'
+        ? [
+            { provider: 'xai', capability: 'text_to_speech', configured: true, active: true, updatedAt: null },
+            { provider: 'elevenlabs', capability: 'text_to_speech', configured: true, active: true, updatedAt: null },
+          ]
+        : [],
+    );
+    renderTab();
+    await userEvent.click(screen.getByRole('radio', { name: 'Text to speech' }));
+
+    expect(await screen.findByRole('heading', { name: 'ElevenLabs' })).toBeInTheDocument();
+    expect(screen.getAllByText('Active')).toHaveLength(2);
+    expect(screen.queryByText(/is off in the app/)).toBeNull();
+  });
+
+  it('text to speech says more than one can be on', async () => {
+    vi.mocked(providersApi.fetchProviders).mockResolvedValue([]);
+    renderTab();
+    expect(screen.getByText(/Only one provider can be active\./)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Text to speech' }));
+
+    expect(
+      await screen.findByText(/More than one provider can be on; each voice speaks through its own\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Only one provider can/)).toBeNull();
+  });
+
   it('saving a key sends the shown capability', async () => {
     vi.mocked(providersApi.fetchProviders).mockImplementation(async (capability) =>
       capability === 'text_to_speech' ? [xaiVoices] : [],

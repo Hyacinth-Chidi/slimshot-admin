@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import * as providersApi from '@/lib/api/providers';
 import type { ProviderStatus } from '@/lib/api/providers';
+import { toast } from '@/lib/use-toast';
 import { ProviderCard } from './provider-card';
+
+vi.mock('@/lib/use-toast', () => ({ toast: vi.fn() }));
 
 vi.mock('@/lib/api/providers', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api/providers')>('@/lib/api/providers');
@@ -62,6 +65,26 @@ describe('ProviderCard', () => {
     expect(screen.getByRole('button', { name: 'Replace key' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Make active' }));
     expect(providersApi.activateProvider).toHaveBeenCalledWith('deepgram', 'speech_to_text');
+  });
+
+  it('a text-to-speech provider turns on with Turn on', async () => {
+    vi.mocked(providersApi.activateProvider).mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderCard(status({ provider: 'elevenlabs', capability: 'text_to_speech', configured: true }));
+
+    expect(screen.queryByRole('button', { name: 'Make active' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Turn on' }));
+    expect(providersApi.activateProvider).toHaveBeenCalledWith('elevenlabs', 'text_to_speech');
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('ElevenLabs is on.', 'success'));
+  });
+
+  it('a speech-to-text provider still turns on with Make active', async () => {
+    vi.mocked(providersApi.activateProvider).mockResolvedValue([]);
+    const user = userEvent.setup();
+    renderCard(status({ configured: true }));
+
+    await user.click(screen.getByRole('button', { name: 'Make active' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Deepgram is now the active provider.', 'success'));
   });
 
   it('when active: shows Active and Turn off', async () => {
